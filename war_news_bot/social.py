@@ -19,6 +19,7 @@ from typing import List, Optional, Tuple
 import requests
 
 from .sources import NewsItem
+from .textfix import clean_title
 
 logger = logging.getLogger(__name__)
 
@@ -74,16 +75,29 @@ PLACES = {
         r"israel", r"\bidf\b", r"tel aviv", r"eilat", r"haifa", r"jerusalem",
         r"ישראל", r"צה\"?ל", r"תל אביב", r"אילת", r"חיפה", r"באר שבע", r"ירושלים", r"הגליל", r"גוש דן",
         r"إسرائيل", r"اسرائيل", r"الأراضي المحتلة", r"تل أبيب", r"الكيان", r"حيفا", r"إيلات", r"القدس",
-        r"الجليل", r"Израил", r"اسرائیل", r"صهیونیست", r"رژیم صهیونی", r"تل‌آویو"]),
+        r"الجليل", r"Израил", r"اسرائیل", r"صهیونیست", r"رژیم صهیونی", r"تل‌آویو",
+        r"sderot", r"ashkelon", r"ashdod", r"netivot", r"kiryat shmona", r"metula", r"nahariya", r"beersheba", r"dimona",
+        r"golan", r"negev", r"שדרות", r"אשקלון", r"אשדוד", r"נתיבות", r"קריית שמונה", r"מטולה", r"נהריה", r"דימונה",
+        r"עוטף עזה", r"הנגב", r"רמת הגולן", r"سديروت", r"عسقلان", r"أسدود", r"كريات شمونة", r"المطلة", r"نهاريا", r"ديمونا"]),
     "IR": ("🇮🇷", "איראן", "Iran", [r"iran", r"tehran", r"hormuz", r"qeshm", r"bandar abbas", r"הורמוז", r"هرمز", r"איראן", r"טהרן", r"إيران", r"ايران", r"طهران", r"Иран", r"ایران", r"تهران", r"سپاه",
-                                   r"irgc", r"revolutionary guard", r"משמרות המהפכה", r"الحرس الثوري"]),
-    "YE": ("🇾🇪", "תימן", "Yemen", [r"yemen", r"houthi", r"sanaa", r"תימן", r"חות'?י", r"צנעא",
-                                    r"اليمن", r"الحوثي", r"صنعاء", r"Йемен"]),
-    "LB": ("🇱🇧", "לבנון", "Lebanon", [r"lebanon", r"hezbollah", r"beirut", r"לבנון", r"חיזבאללה", r"ביירות",
-                                       r"لبنان", r"حزب الله", r"بيروت", r"Ливан"]),
-    "GZ": ("🇵🇸", "עזה", "Gaza", [r"gaza", r"hamas", r"עזה", r"חמאס", r"غزة", r"حماس", r"Газ[аеы]"]),
+                                   r"irgc", r"revolutionary guard", r"משמרות המהפכה", r"الحرس الثوري",
+                                   r"isfahan", r"esfahan", r"shiraz", r"tabriz", r"natanz", r"fordo", r"bushehr", r"kermanshah",
+                                   r"ahvaz", r"mashhad", r"\bqom\b", r"karaj", r"jask", r"chabahar",
+                                   r"איספהאן", r"אספהאן", r"שיראז", r"תבריז", r"נתנז", r"פורדו", r"בושהר", r"כרמאנשאה", r"מש[הה]ד",
+                                   r"اصفهان", r"أصفهان", r"شيراز", r"تبريز", r"نطنز", r"فوردو", r"بوشهر", r"مشهد", r"شیراز"]),
+    "YE": ("🇾🇪", "תימן", "Yemen", [r"yemen", r"houthi", r"sanaa", r"hodeidah", r"hudaydah", r"\baden\b", r"marib",
+                                    r"תימן", r"חות'?י", r"צנעא", r"חודיידה", r"עדן",
+                                    r"اليمن", r"الحوثي", r"صنعاء", r"الحديدة", r"عدن", r"مأرب", r"Йемен"]),
+    "LB": ("🇱🇧", "לבנון", "Lebanon", [r"lebanon", r"hezbollah", r"beirut", r"\btyre\b", r"sidon", r"nabatieh", r"dahiy?eh",
+                                       r"bekaa", r"bint jbeil", r"לבנון", r"חיזבאללה", r"ביירות", r"צידון", r"נבטייה",
+                                       r"הדאחייה", r"בקעת הלבנון", r"לבנון", r"لبنان", r"حزب الله", r"بيروت", r"صيدا", r"النبطية",
+                                       r"الضاحية", r"البقاع", r"بنت جبيل", r"Ливан"]),
+    "GZ": ("🇵🇸", "עזה", "Gaza", [r"gaza", r"hamas", r"khan yunis", r"khan younis", r"rafah", r"jabalia", r"islamic jihad",
+                                 r"עזה", r"חמאס", r"חאן יונס", r"רפיח", r"ג'באליה", r"הג'יהאד האסלאמי",
+                                 r"غزة", r"حماس", r"خان يونس", r"رفح", r"جباليا", r"الجهاد الإسلامي", r"Газ[аеы]"]),
     "IQ": ("🇮🇶", "עיראק", "Iraq", [r"iraq", r"baghdad", r"עיראק", r"בגדד", r"العراق", r"بغداد", r"Ирак"]),
-    "SY": ("🇸🇾", "סוריה", "Syria", [r"syria", r"damascus", r"סוריה", r"דמשק", r"سوريا", r"سورية", r"دمشق", r"Сири"]),
+    "SY": ("🇸🇾", "סוריה", "Syria", [r"syria", r"damascus", r"aleppo", r"homs", r"latakia", r"סוריה", r"דמשק", r"חומס",
+                                     r"לטקיה", r"سوريا", r"سورية", r"دمشق", r"حلب", r"حمص", r"اللاذقية", r"Сири"]),
     "JO": ("🇯🇴", "ירדן", "Jordan", [r"jordan", r"amman", r"ירדן", r"עמאן", r"الأردن", r"عمان"]),
     "EG": ("🇪🇬", "מצרים", "Egypt", [r"egypt", r"cairo", r"מצרים", r"קהיר", r"مصر", r"القاهرة"]),
     "SA": ("🇸🇦", "סעודיה", "Saudi Arabia", [r"saudi", r"riyadh", r"סעודיה", r"ריאד", r"السعودية", r"الرياض"]),
@@ -99,7 +113,7 @@ PLACES = {
     "RU": ("🇷🇺", "רוסיה", "Russia", [r"russia", r"moscow", r"kremlin", r"belgorod", r"kursk", r"bryansk",
                                      r"רוסי", r"מוסקבה", r"בלגורוד", r"קורסק", r"روسيا", r"روسي", r"موسكو",
                                      r"Росси", r"российск", r"Москв", r"Белгород", r"Курск", r"Брянск",
-                                     r"Росі", r"російськ"]),
+                                     r"Росі", r"російськ", r"Брянськ", r"Курськ", r"Бєлгород"]),
     "UA": ("🇺🇦", "אוקראינה", "Ukraine", [r"ukrain", r"kyiv", r"kiev", r"kharkiv", r"odesa", r"odessa",
                                          r"lviv", r"dnipro", r"zaporizh", r"אוקראינ", r"קייב", r"חרקוב",
                                          r"אודסה", r"לבוב", r"دنيبرو", r"أوكرانيا", r"أوكراني", r"كييف",
@@ -120,11 +134,15 @@ PLACES = {
 _PAT = {code: "|".join(v[3]) for code, v in PLACES.items()}
 
 # שיגור: "מ־X" / "לעבר Y". {p} = ביטויי המקום.
-_FROM = [r"\bfrom (?:the )?(?:{p})", r"(?:{p})\w*\s+(?:launch|fire)", r"\bמ(?:{p})",
+_LAUNCH_EN = r"(?:launch\w*|fire[sd]?|firing|missiles?|rockets?|drones?|uavs?|projectiles?|barrages?|salvos?)"
+_LAUNCH_HE = r"(?:שיגור\S*|שוגר\S*|שיגר\S*|ירי|נור\S*|טיל\S*|רקט\S*|כטב\"?ם\S*|כטב\"?מים|רחפנ\S*|מל\"?ט\S*|מזל\"?ט\S*)"
+_FROM = [r"\b" + _LAUNCH_EN + r"\s+(?:\S+\s+){{0,6}}?from (?:the )?(?:{p})", r"(?:{p})\w*\s+(?:launch|fire)",
+         _LAUNCH_HE + r"\s+(?:\S+\s+){{0,5}}?מ(?:{p})",
          r"(?:إطلاق|اطلاق|انطلاق|أطلق\S*|اطلق\S*|صواريخ|صاروخ|مسيرات?|مسيّرات?|رشقة|قذائف)\s+(?:\S+\s+){{0,4}}?من (?:{p})",
-         r"انطلاق[^.\n]{{0,25}}(?:{p})", r"(?:из|з|со) (?:{p})",
+         r"انطلاق[^.\n]{{0,25}}(?:{p})",
+         r"(?:ракет\S*|дрон\S*|БпЛА|шахед\S*|балісти\S*|баллисти\S*|запуск\S*|пуск\S*|летить|летит|курсом)\s+(?:\S+\s+){{0,5}}?(?:из|з|со) (?:{p})",
          r"(?:{p})\S*\s+(?:\S+\s+){{0,3}}?(?:שיגר|שיגרה|שיגרו|ירה|ירתה|ירו)\b", r"שוגר\S*\s+(?:\S+\s+){{0,3}}?מ(?:{p})",
-         r"از (?:{p})", r"(?:{p})\S*\s+(?:\S+\s+){{0,6}}?شلیک"]
+         r"(?:موشک|پهپاد|شلیک|پرتاب)\S*\s+(?:\S+\s+){{0,5}}?از (?:{p})", r"(?:{p})\S*\s+(?:\S+\s+){{0,6}}?شلیک"]
 _TO = [r"\b(?:toward|towards|at|on|into|over|against) (?:the )?(?:{p})",
        r"(?:לעבר|לכיוון|אל|על)\s?(?:{p})",
        r"(?:نحو|باتجاه|على|إلى|الى|في) (?:{p})",
@@ -188,6 +206,9 @@ EYEWITNESS = re.compile("|".join([
     r"(?:heard|hearing|hear) (?:\S+ ){0,3}(?:jets?|planes?|aircraft|explosions?|blasts?|booms?|bangs?|sirens?|intercept)",
     r"(?:explosions?|blasts?|booms?|loud bangs?|sonic boom|jets?|fighter jets|warplanes|drones?) (?:\S+ ){0,2}(?:heard|seen|spotted|reported) (?:over|in|across|near)",
     r"sound of (?:jets|planes|explosions|interceptions)",
+    r"(?:explosions?|blasts?) (?:rock|rocked|rocks|shake|shook|were heard|heard|reported|hit|hits)\b",
+    r"פיצוצ\S* (?:\S+ ){0,2}(?:נשמע|הורגש|דווח)", r"דיווחים על פיצוצ", r"פיצוצים (?:עזים |חזקים )?ב",
+    r"انفجارات (?:تهز|في|قوية)", r"(?:взрывы|вибухи) (?:в|у|прогремели|пролунали)",
     r"low[- ]flying (?:jets|aircraft|planes)", r"(?:trails?|streaks?) (?:seen|spotted) (?:in|over) the sky",
     r"נשמע(?:ו|ה)? (?:\S+ ){0,2}(?:פיצוצ|בומ|רעש|קולות|מטוס|יירוט|אזעק)", r"רעש(?:י)? (?:של )?מטוסים", r"קולות (?:נפץ|פיצוץ|יירוט)",
     r"מטוסי קרב (?:בשמי|מעל)", r"שובל(?:ים)? בשמיים",
@@ -274,7 +295,7 @@ def route_line(kind: Optional[str], origin: Optional[str], target: Optional[str]
     fo, ho, eo, _ = PLACES[origin]
     if kind == "witness":
         f, h, en, _ = PLACES[origin]
-        return f"👂 דיווחי תושבים מ־{f} {h}", f"👂 Eyewitness reports from {f} {en}"
+        return f"👂 דיווחים מהשטח: {f} {h}", f"👂 Reports from the ground: {f} {en}"
     if kind == "tension":
         ft, ht, et, _ = PLACES[target]
         return (f"⚔️ הסלמה: {fo} {ho}  ·  {ft} {ht}", f"⚔️ Escalation: {fo} {eo}  ·  {ft} {et}")
@@ -335,19 +356,15 @@ DEFAULT_CHANNELS = [
     ("israelhayomheb", "ישראל היום — מבזקים", False),
     ("lelotsenzura", "ללא צנזורה — מבזקים", False),
     ("Middle_East_Spectator", "Middle East Spectator — OSINT מהמזרח התיכון", False),
-    ("intelslava", "Intel Slava — מבזקי OSINT", False),
     ("MilitaryNewsEN", "Military News — מבזקים צבאיים", False),
     ("warfareanalysis", "Warfare Analysis — מבזקים", False),
     ("QudsNen", "Quds News Network — עזה והגדה, אנגלית", False),
-    ("militarysummary", "Military Summary — מבזקים", False),
     # --- OSINT עולמי ---
     ("clashreport", "Clash Report — מבזקי עימותים", False),
     ("warmonitors", "War Monitors — מבזקים", False),
     # --- אוקראינה ---
     ("kpszsu", "חיל האוויר של אוקראינה — רשמי", True),
     ("war_monitor", "War Monitor — ניטור טילים ורחפנים בזמן אמת", True),
-    ("monitoring_kyiv", "ניטור קייב", False),
-    ("truexanewsua", "Труха Україна — מבזקים", False),
     ("UkraineNow", "Ukraine NOW — ערוץ חדשות", False),
     ("suspilnenews", "Суспільне — השידור הציבורי האוקראיני", False),
     ("uniannet", "УНИАН — סוכנות ידיעות", False),
@@ -364,17 +381,27 @@ DEFAULT_CHANNELS = [
 # ערוצים שמדווחים כמעט תמיד על אותו כיוון — משמש כשהטקסט לא מציין מקור (או מציין רק אזור בתוך המדינה)
 CHANNEL_HINTS = {
     c: ("launch", "RU", "UA")
-    for c in ("kpszsu", "war_monitor", "monitoring_kyiv")  # ערוצי ניטור בלבד, לא ערוצי חדשות כלליים
+    for c in ("kpszsu", "war_monitor")  # ערוצי ניטור בלבד, לא ערוצי חדשות כלליים
 }
+MONITORING_CHANNELS = set(CHANNEL_HINTS)
+# מערוצי הניטור האוקראיניים מפרסמים רק אירוע משמעותי (טילים בליסטיים/שיוט, מתקפה מסיבית, פיצוצים),
+# לא כל כטב"ם בודד ש"עובר ליד עיר X" — אחרת הערוץ מוצף
+UA_SIGNIFICANT = re.compile(
+    r"балісти|баллисти|крилат|ракет|кинджал|кинжал|іскандер|искандер|калібр|калибр|х-101|х-555|х-22|циркон|"
+    r"масован|массирован|комбінован|комбинирован|вибух|взрыв", re.IGNORECASE)
+
+# ערוצים רשמיים — מסומנים "הודעה רשמית" ולא "לא מאומת"
+OFFICIAL_CHANNELS = {"idfofficial": 'דובר צה"ל', "kpszsu": "חיל האוויר האוקראיני"}
+
+
+def channel_display_name(channel: str) -> str:
+    """שם קריא לערוץ: "אבו עלי אקספרס (טלגרם)" במקום "טלגרם @abualiexpress"."""
+    for c, desc, _ in DEFAULT_CHANNELS:
+        if c.lower() == (channel or "").lower():
+            return desc.split(" — ")[0].strip() + " (טלגרם)"
+    return f"טלגרם @{channel}"
 # הכיוון רוסיה ← אוקראינה מוחל רק על פוסט שמדבר על איום אווירי
 _HINT_CUES = re.compile(r"бпла|дрон|шахед|герань|ракет|балісти|баллисти|крилат|кр\b|тривог|тревог|вибух|взрыв", re.I)
-
-# קיצורים שהמתרגם לא מכיר — מחליפים לפני התרגום
-PRETRANSLATE = [
-    (re.compile(r"\bБпЛА\b|\bБПЛА\b", re.I), "дронів"),
-    (re.compile(r"\bКР\b"), "крилаті ракети"),
-]
-
 
 def apply_hint(channel: str, kind, origin, target, text: str = ""):
     """מתקן מסלול לפי ערוץ המקור (למשל: ערוצי ניטור אוקראיניים → רוסיה ← אוקראינה)."""
@@ -402,7 +429,9 @@ def _html_to_text(s: str) -> str:
 
 _FOOTER = re.compile(
     r"t\.me/|https?://|^[@#][\w_]+|הצטרפו|הצטרף|להצטרפות|לערוץ|subscribe|join (?:us|our|the channel)|follow us|"
-    r"اشترك|انضم|تابعونا|تابعوا|Подпис|подпис|Присоедин|عضویت|بپیوندید|ـــ",
+    r"اشترك|انضم|تابعونا|تابعوا|Подпис|подпис|Присоедин|عضویت|بپیوندید|ـــ|"
+    r"whatsapp|viber|instagram|facebook|youtube|tiktok|twitter|ווטסאפ|וואטסאפ|ויבר|Мы в |Ми в |Мы на |Ми на |"
+    r"أنا\s|تابع|قناتنا|کانال ما|@\w+\s*$",
     re.IGNORECASE,
 )
 
@@ -432,6 +461,7 @@ def parse_channel_page(page: str, channel: str) -> List[NewsItem]:
             except ValueError:
                 pass
         first, _, rest = text.partition("\n")
+        first = clean_title(first)
         items.append(NewsItem(
             title=first[:220],
             summary=rest.strip()[:400],

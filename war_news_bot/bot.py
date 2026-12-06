@@ -45,19 +45,25 @@ except ImportError:  # python-dotenv אופציונלי
 
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    from war_news_bot.sources import DEFAULT_FEEDS, NewsItem, _alert_item, fetch_alerts, fetch_feed, fetch_oref_alerts, fetch_tzofar_history
+    from war_news_bot.sources import DEFAULT_FEEDS, ISRAELI_FEEDS, NewsItem, _alert_item, fetch_alerts, fetch_feed, fetch_oref_alerts, fetch_tzofar_history
     from war_news_bot import geo
-    from war_news_bot.social import KEYWORDS_AR, KEYWORDS_RU_UA, DEFAULT_CHANNELS, KEYWORDS_FA, PLACES, MIDEAST_LAUNCHERS, PRETRANSLATE, apply_hint, is_escalation, is_eyewitness, detect_event, detect_route, fetch_channel, route_line
+    from war_news_bot.social import KEYWORDS_AR, KEYWORDS_RU_UA, DEFAULT_CHANNELS, KEYWORDS_FA, PLACES, MIDEAST_LAUNCHERS, MONITORING_CHANNELS, OFFICIAL_CHANNELS, UA_SIGNIFICANT, apply_hint, channel_display_name, is_escalation, is_eyewitness, detect_event, detect_route, fetch_channel, route_line
+    from war_news_bot.textfix import clean_title, fix_hebrew, prepare_source
 else:
-    from .sources import DEFAULT_FEEDS, NewsItem, _alert_item, fetch_alerts, fetch_feed, fetch_oref_alerts, fetch_tzofar_history
+    from .sources import DEFAULT_FEEDS, ISRAELI_FEEDS, NewsItem, _alert_item, fetch_alerts, fetch_feed, fetch_oref_alerts, fetch_tzofar_history
     from . import geo
-    from .social import KEYWORDS_AR, KEYWORDS_RU_UA, DEFAULT_CHANNELS, KEYWORDS_FA, PLACES, MIDEAST_LAUNCHERS, PRETRANSLATE, apply_hint, is_escalation, is_eyewitness, detect_event, detect_route, fetch_channel, route_line
+    from .social import KEYWORDS_AR, KEYWORDS_RU_UA, DEFAULT_CHANNELS, KEYWORDS_FA, PLACES, MIDEAST_LAUNCHERS, MONITORING_CHANNELS, OFFICIAL_CHANNELS, UA_SIGNIFICANT, apply_hint, channel_display_name, is_escalation, is_eyewitness, detect_event, detect_route, fetch_channel, route_line
+    from .textfix import clean_title, fix_hebrew, prepare_source
 
 logger = logging.getLogger("war_news_bot")
 
 STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "war_news_seen.json")
 TELEGRAM_API = "https://api.telegram.org/bot{token}/{method}"
-IL_TZ = timezone(timedelta(hours=2))  # שעון ישראל (חורף); לתצוגה בלבד
+try:  # שעון ישראל כולל שעון קיץ
+    from zoneinfo import ZoneInfo
+    IL_TZ = ZoneInfo("Asia/Jerusalem")
+except Exception:  # noqa: BLE001 — בלי מסד אזורי זמן: חורף
+    IL_TZ = timezone(timedelta(hours=2))
 
 # --------------------------------------------------------------------------- #
 # סינון — רק ידיעות על טילים / רקטות / תקיפות
@@ -95,6 +101,9 @@ WEAK_HE = [
     r"פיצוצ", r"מבצע (?:צבאי|קרקעי|אווירי)", r"הותקפ", r"מתקפ",
 ]
 _WEAK_FOREIGN = re.compile(r"هجوم|استهداف|انفجار|دوي|حمله|انفجار|удар|атак|взрыв|вибух|обстр", re.IGNORECASE)
+# מילים חלשות מסוג "פיצוץ" — מספיק שם מקום אחד ("פיצוצים בדרום איראן");
+# מסוג "תקף/attack" — צריך הקשר צבאי או שני מקומות (תוקף ונתקף), כדי ש"מאסק תקף את המילטון בעזה" לא יעבור
+_BLAST = re.compile(r"פיצוצ|explosion|blast|انفجار|دوي|взрыв|вибух|انفجار", re.IGNORECASE)
 # הקשר צבאי (בנוסף לשמות מדינות/ערים מ-PLACES)
 MILITARY_CONTEXT = re.compile(
     r"צבא|צה\"?ל|חיל האוויר|חיל הים|חיילים|כוחות|חיזבאללה|חמאס|חות'|ג'יהאד|מחבל|משמרות המהפכה|"
@@ -141,7 +150,16 @@ def is_relevant(item: NewsItem) -> bool:
         return False
     if _INC.search(text) or is_escalation(text) or is_eyewitness(text):
         return True
-    return bool(_WEAK.search(text)) and has_war_context(text)
+    if not _WEAK.search(text):
+        return False
+    if MILITARY_CONTEXT.search(text):
+        return True
+    places = _places_in(text)
+    return len(places) >= 2 or (len(places) == 1 and bool(_BLAST.search(text)))
+
+
+def _places_in(text: str) -> set:
+    return {code for code, v in PLACES.items() if re.search("|".join(v[3]), text, re.IGNORECASE)}
 
 
 # כותרות של ניתוח / שאלה / דעה — לא מבזק
@@ -155,15 +173,31 @@ _ANALYSIS = re.compile(
 )
 
 
+# הסלמה מאתר חדשות מתפרסמת רק עם פעולה מוחשית (לא דעה / ניתוח / הצהרה כללית)
+HARD_ESCALATION = re.compile(
+    r"aircraft carrier|carrier strike group|\bdeploy|high alert|on alert|state of alert|ultimatum|mobiliz|"
+    r"\bbombers?\b|\bb-2\b|\bb-52\b|threat\w* to (?:strike|attack|sink|hit|target|destroy)|"
+    r"vow\w* to (?:strike|retaliate|respond|attack)|retaliat\w* (?:strike|attack)|evacuat\w* (?:embass|citizens|staff)|"
+    r"נושאת מטוסים|כוננות|פריסת|אולטימטום|מפציצ|מאיימ\w* (?:לתקוף|להטביע|לפגוע|להשמיד)|פינוי (?:שגרירות|אזרחים)|"
+    r"استنفار|حاملة طائرات|قاذفات|(?:يهدد|تهدد|توعد)\S* ب(?:ضرب|استهداف|قصف|الرد)|"
+    r"ناو هواپیمابر|آماده‌باش", re.IGNORECASE)
+_MIDEAST = {"IL", "IR", "YE", "LB", "GZ", "IQ", "SY", "SA", "JO", "AE", "QA", "EG"}
+
+
 def rss_skip_reason(item: NewsItem, ev) -> Optional[str]:
     """ידיעה מאתר חדשות (לא מערוץ טלגרם ולא התרעה): מתי לא לפרסם."""
+    text = f"{item.title} {item.summary}"
     if _ANALYSIS.search(item.title.strip()):
         return "analysis"
     if not ev[0] or not ev[1]:
-        # לא זוהה מי/מה/לאן: מ-Google News — לא מפרסמים (שם רוב הרעש);
-        # מאתר חדשות ישיר — רק אם יש מילה "חזקה" (טיל, אזעקה, כטב"ם...)
-        if item.source.startswith("Google News") or not is_strong(f"{item.title} {item.summary}"):
+        # לא זוהה מי/מה/לאן — מפרסמים רק מאתר ישראלי, או ידיעה על המזרח התיכון, ורק עם מילה "חזקה"
+        source = item.source.split(" / ")[0]
+        if item.source.startswith("Google News") or not is_strong(text):
             return "unclear"
+        if source not in ISRAELI_FEEDS and not (_places_in(text) & _MIDEAST):
+            return "unclear"
+    if ev[0] == "tension" and not HARD_ESCALATION.search(text):
+        return "analysis"
     return None
 
 
@@ -171,6 +205,9 @@ class RouteThrottle:
     """מאתרי חדשות: אותו מסלול (למשל אוקראינה ← רוסיה) לא יותר מפעם אחת בפרק זמן."""
 
     WINDOWS = {"launch": 600, "strike": 1800, "tension": 3600, "witness": 900}
+    # רוסיה/אוקראינה: חשוב, אבל לא כל 10 דקות — הערוץ הוא קודם כל ישראל והמזרח התיכון
+    FAR_WINDOWS = {"launch": 3600, "strike": 7200, "tension": 4 * 3600, "witness": 3600}
+    FAR = {"RU", "UA", "BY", "PL", "KP", "KR", "JP", "CN", "TW", "IN", "PK", "SD", "TR"}
 
     def __init__(self):
         self.last: Dict[tuple, float] = {}
@@ -182,10 +219,14 @@ class RouteThrottle:
             a, b = sorted([a or "", b or ""])
         return kind, a or "", b or ""
 
+    def window(self, ev) -> int:
+        far = (ev[1] in self.FAR or ev[2] in self.FAR) and not ({ev[1], ev[2]} & _MIDEAST)
+        return (self.FAR_WINDOWS if far else self.WINDOWS).get(ev[0], 900)
+
     def allowed(self, ev) -> bool:
         if not ev[0]:
             return True
-        return time.time() - self.last.get(self.key(ev), 0) > self.WINDOWS.get(ev[0], 900)
+        return time.time() - self.last.get(self.key(ev), 0) > self.window(ev)
 
     def mark(self, ev) -> None:
         if ev[0]:
@@ -273,6 +314,63 @@ def _tr_mymemory(s, text, target, source):
 
 _TR_BACKENDS = [("google", _tr_google_gtx), ("google-dict", _tr_google_dict), ("mymemory", _tr_mymemory)]
 
+# --------------------------------------------------------------------------- #
+# תרגום חכם עם Claude (אופציונלי, כבוי כברירת מחדל: NEWS_AI_TRANSLATE=on)
+# דורש את החבילה anthropic והתחברות (ant auth login) או ANTHROPIC_API_KEY.
+# בכל תקלה — חוזרים לתרגום החינמי.
+# --------------------------------------------------------------------------- #
+
+AI_SYSTEM = (
+    "You translate breaking-news headlines and short news items into Hebrew for an Israeli emergency-news "
+    "Telegram channel. Output only the Hebrew translation: no quotes, notes, explanations or added facts.\n"
+    "Write natural Hebrew in the style of Israeli news flashes (ynet, N12). Keep it as short as the source.\n"
+    "Terminology: drone/UAV/مسيرة/БпЛА/پهپاد = כטב\"ם (plural כטב\"מים); strike/airstrike/غارة = תקיפה / תקיפה אווירית "
+    "(never שביתה); air-raid sirens = אזעקות; interceptor = מיירט; cruise missile = טיל שיוט; ballistic missile = "
+    "טיל בליסטי; IRGC = משמרות המהפכה; Houthis = החות'ים; Hezbollah = חיזבאללה; IDF = צה\"ל; Shahed = שאהד.\n"
+    "Arabic and Iranian sources call Israel 'the occupation', 'the Zionist enemy' or 'the Zionist regime': "
+    "translate these neutrally as ישראל (or צה\"ל for its forces).\n"
+    "Use standard Hebrew spellings of place names (Isfahan = איספהאן, Kyiv = קייב, Sanaa = צנעא).\n"
+    "Keep who did what to whom exactly as in the source; do not soften, sharpen or editorialize."
+)
+_AI: Dict[str, object] = {"client": None, "off_until": 0.0}
+# מודלים שתומכים במעבר אוטומטי למודל גיבוי אם הבקשה נדחית (server-side fallback)
+_AI_FALLBACK_MODELS = ("claude-opus-5-5", "claude-opus-5", "claude-fable-5-2", "claude-fable-5-1", "claude-sonnet-5-5")
+
+
+def _ai_enabled() -> bool:
+    return _env_bool("NEWS_AI_TRANSLATE", False) and time.time() > float(_AI["off_until"])
+
+
+def _tr_claude(text: str) -> str:
+    """תרגום לעברית עם Claude. מחזיר "" בכל כשל (ואז ממשיכים לתרגום החינמי)."""
+    try:
+        import anthropic
+    except ImportError:
+        logger.warning("AI translation is on, but the 'anthropic' package is not installed — using free translation")
+        _AI["off_until"] = time.time() + 3600
+        return ""
+    if _AI["client"] is None:
+        _AI["client"] = anthropic.Anthropic(timeout=30.0, max_retries=2)
+    client = _AI["client"]
+    model = os.getenv("NEWS_AI_MODEL", "claude-opus-5-5").strip()
+    req = dict(model=model, max_tokens=4000, system=AI_SYSTEM, output_config={"effort": "low"},
+               messages=[{"role": "user", "content": text}])
+    try:
+        if model in _AI_FALLBACK_MODELS:
+            resp = client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **req)
+        else:
+            resp = client.messages.create(**req)
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as e:
+        logger.warning("AI translation: credentials problem (%s) — using free translation for an hour", e)
+        _AI["off_until"] = time.time() + 3600
+        return ""
+    except (anthropic.APIStatusError, anthropic.APIConnectionError) as e:
+        logger.warning("AI translation failed (%s) — using free translation", e)
+        return ""
+    if resp.stop_reason == "refusal":
+        return ""
+    return "".join(b.text for b in resp.content if b.type == "text").strip()
+
 
 def translate(text: str, target: str, source: str = "auto",
               session: Optional[requests.Session] = None) -> str:
@@ -283,6 +381,13 @@ def translate(text: str, target: str, source: str = "auto",
     key = (text, target)
     if key in _TR_CACHE:
         return _TR_CACHE[key]
+    if target == "iw" and _ai_enabled():
+        out = _tr_claude(text)
+        if out:
+            if len(_TR_CACHE) > 3000:
+                _TR_CACHE.clear()
+            _TR_CACHE[key] = out
+            return out
     s = session or requests.Session()
     now = time.time()
     for name, fn in _TR_BACKENDS:
@@ -337,6 +442,7 @@ def format_message(item: NewsItem, he_title: str, en_title: str,
     when = (item.published or datetime.now(timezone.utc)).astimezone(IL_TZ).strftime("%H:%M %d/%m")
     icon = _flag(item)
     social = bool(item.extra.get("social"))
+    official = OFFICIAL_CHANNELS.get(item.extra.get("channel", "")) if social else None
     ev = event_for(item, en_title, en_summary)
     if ev[0] == "tension":
         icon = "⚔️"
@@ -352,6 +458,9 @@ def format_message(item: NewsItem, he_title: str, en_title: str,
     parts = []
     if item.is_alert:
         parts.append(bi("✅ <b>התרעה רשמית — פיקוד העורף</b>", "Official alert"))
+        parts.append("")
+    elif social and official:
+        parts.append(bi(f"📢 <b>הודעה רשמית — {e(official)}</b>", "Official statement"))
         parts.append("")
     elif social:
         parts.append(bi("⚠️ <b>דיווח ראשוני מהרשת — לא מאומת</b>", "Unverified early report"))
@@ -378,7 +487,7 @@ def format_message(item: NewsItem, he_title: str, en_title: str,
         if route_en:
             parts.append(route_en)
         parts.append("")
-    footer = f"🕒 {when}  |  📰 {e(item.source)}"
+    footer = f"🕒 {when}  |  📰 {e(display_source(item))}"
     if item.link and item.link.startswith("http"):
         footer += f'  |  <a href="{e(item.link, quote=True)}">{"קישור / Link" if en_on else ("לאתר ההתרעות" if item.is_alert else "לכתבה המלאה")}</a>'
     parts.append(footer)
@@ -391,38 +500,50 @@ def format_message(item: NewsItem, he_title: str, en_title: str,
     return "\n".join(parts)
 
 
-def _strip_outlet(title: str) -> str:
-    """Google News מוסיף " - שם האתר" לכותרת; המקור כבר מופיע בשורה התחתונה."""
-    return re.sub(r"\s+[-–|]\s+[^-–|]{2,40}$", "", title).strip()
+def display_source(item: NewsItem) -> str:
+    """שם המקור כפי שמוצג: "Reuters" במקום "Google News / Reuters", "אבו עלי אקספרס (טלגרם)" במקום "טלגרם @abualiexpress"."""
+    if item.extra.get("social"):
+        return channel_display_name(item.extra.get("channel", ""))
+    if item.source.startswith("Google News / "):
+        return item.source.split(" / ", 1)[1]
+    return item.source
 
 
 def _norm(t: str) -> str:
     return re.sub(r"[^\w\u0590-\u05FF\u0600-\u06FF\u0400-\u04FF]+", " ", t.lower()).strip()
 
 
+def _src_lang(lang: str) -> str:
+    return lang if lang in ("ar", "fa", "en") else "auto"
+
+
+def to_hebrew(text: str, lang: str, session: Optional[requests.Session] = None) -> str:
+    """תרגום לעברית עם הכנת מקור (מונחים שהמתרגם טועה בהם) ואיחוד מונחים צבאיים אחרי התרגום."""
+    if not text or lang == "he":
+        return text
+    prepared = prepare_source(text, lang)
+    he = translate(prepared, "iw", _src_lang(lang), session)
+    return fix_hebrew(he, text, lang) if he else ""
+
+
 def build_message(item: NewsItem, session: Optional[requests.Session] = None,
                   corroborated_by: int = 1) -> str:
-    if item.source.startswith("Google News"):
-        item.title = _strip_outlet(item.title)
     summary = item.summary or ""
     if _norm(summary).startswith(_norm(item.title)[:60]) or _norm(summary) in _norm(item.title):
         summary = ""  # התקציר רק חוזר על הכותרת
     summary = summary[:280]
     en_on = _env_bool("NEWS_INCLUDE_ENGLISH", False)
     if item.lang != "he":  # אנגלית / ערבית / פרסית / רוסית / אוקראינית → עברית
-        src = item.lang if item.lang in ("ar", "fa", "en") else "auto"
-        title, summ = item.title, summary
-        for rx, repl in PRETRANSLATE:
-            title, summ = rx.sub(repl, title), rx.sub(repl, summ)
-        he_title = translate(title, "iw", src, session)
+        src = _src_lang(item.lang)
+        he_title = to_hebrew(item.title, item.lang, session)
         if not he_title:
             raise Untranslated(item.title[:80])
-        he_sum = translate(summ, "iw", src, session) if summ else ""
+        he_sum = to_hebrew(summary, item.lang, session) if summary else ""
         if item.lang == "en":
             en_title, en_sum = item.title, summary
         elif en_on:
-            en_title = translate(title, "en", src, session) or item.title
-            en_sum = translate(summ, "en", src, session) if summ else ""
+            en_title = translate(item.title, "en", src, session) or item.title
+            en_sum = translate(summary, "en", src, session) if summary else ""
         else:
             en_title, en_sum = "", ""
     else:
@@ -680,7 +801,7 @@ class AlertService:
     """
     התרעות בתהליך נפרד, בלי תלות בסבב החדשות:
     - כל 2 שניות: פיקוד העורף (ואם לא עונה — צופר)
-    - כל 30 שניות: היסטוריית ההתרעות של צופר כגיבוי — התרעה מ-5 הדקות האחרונות שלא פורסמה תפורסם
+    - כל 30 שניות: היסטוריית ההתרעות של צופר כגיבוי — התרעה מ-15 הדקות האחרונות שלא פורסמה תפורסם
     יישוב שכבר פורסם ב-3 הדקות האחרונות לא מפורסם שוב. המצב נשמר בקובץ (שורד הפעלה מחדש).
     """
 
@@ -734,7 +855,7 @@ class AlertService:
             if fresh:
                 self._publish(al, fresh)
 
-    def check_history(self, max_age_s: int = 300) -> None:
+    def check_history(self, max_age_s: int = 900) -> None:
         """גיבוי: התרעות שהופיעו בהיסטוריה של צופר ולא פורסמו (למשל כי הבדיקה החיה פספסה)."""
         if time.time() - self._last_history < 30:
             return
@@ -808,6 +929,8 @@ def launch_map(item: NewsItem, session=None) -> Optional[bytes]:
     kind, origin, target = event_for(item)
     if kind != "launch" or not origin or not target or origin == target:
         return None  # בלי מקור ויעד ברורים — אין מפה (לא מנחשים יעד)
+    if not ({origin, target} & _MIDEAST):
+        return None  # רוסיה ← אוקראינה וכו': תמיד אותה מפה — לא מוסיפה מידע
     try:
         return geo.render_map([], origin, target, session)
     except Exception:  # noqa: BLE001
@@ -908,7 +1031,7 @@ def run(once: bool = False, dry_run: bool = False, warmup: bool = True) -> None:
     recent = RecentLaunches()
     throttle = RouteThrottle()
     stories = RecentStories()
-    skipped = {"analysis": 0, "unclear": 0, "throttled": 0, "duplicate": 0}
+    skipped = {"analysis": 0, "unclear": 0, "throttled": 0, "duplicate": 0, "minor": 0}
     send_lock = threading.Lock()  # התרעות וחדשות נשלחות משני תהליכים — לא במקביל
 
     def make_post(client: Optional["Telegram"]):
@@ -959,17 +1082,20 @@ def run(once: bool = False, dry_run: bool = False, warmup: bool = True) -> None:
                 is_social = bool(it.extra.get("social"))
                 if not is_social:  # אתרי חדשות: מסננים ניתוחים, ידיעות לא ברורות ואותו מסלול שוב ושוב
                     reason = rss_skip_reason(it, ev) or (None if throttle.allowed(ev) else "throttled")
-                    if reason:
-                        skipped[reason] += 1
-                        seen.add(it.extra["uid"])
-                        continue
+                else:  # ערוצי ניטור אוקראיניים: רק אירוע משמעותי; מסלולים רחוקים (רוסיה/אוקראינה) — לא כל 10 דקות
+                    reason = None
+                    if it.extra.get("channel", "").lower() in MONITORING_CHANNELS and \
+                            not UA_SIGNIFICANT.search(it.extra.get("full_text", it.title)):
+                        reason = "minor"
+                    elif ev[0] and throttle.window(ev) > RouteThrottle.WINDOWS.get(ev[0], 900) and not throttle.allowed(ev):
+                        reason = "throttled"
+                if reason:
+                    skipped[reason] = skipped.get(reason, 0) + 1
+                    seen.add(it.extra["uid"])
+                    continue
                 he_title = it.title
                 if it.lang != "he":
-                    src = it.lang if it.lang in ("ar", "fa", "en") else "auto"
-                    t = _strip_outlet(it.title) if it.source.startswith("Google News") else it.title
-                    for rx, repl in PRETRANSLATE:
-                        t = rx.sub(repl, t)
-                    he_title = translate(t, "iw", src, session)
+                    he_title = to_hebrew(it.title, it.lang, session)  # נשמר בזיכרון — build_message לא יתרגם שוב
                     if not he_title:
                         untranslated += 1
                         continue  # לא מסמנים כ"נראה" — ננסה לתרגם שוב בסבב הבא
@@ -986,6 +1112,7 @@ def run(once: bool = False, dry_run: bool = False, warmup: bool = True) -> None:
                             act["cluster"]["message_id"] = post(
                                 build_message(act["item"], session, act["count"]), png)
                             stories.add(he_title)
+                            throttle.mark(ev)
                             sent += 1
                         elif act and act["action"] == "edit" and act["cluster"]["message_id"]:
                             text = build_message(act["item"], session, act["count"])

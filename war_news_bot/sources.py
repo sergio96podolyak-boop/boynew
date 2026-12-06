@@ -20,6 +20,8 @@ from typing import List, Optional
 
 import requests
 
+from .textfix import clean_title
+
 logger = logging.getLogger(__name__)
 
 _HTTP_TIMEOUT = 15
@@ -87,7 +89,22 @@ DEFAULT_FEEDS = [
     ("Meduza", "https://meduza.io/rss/en/all", "en"),
     ("ynet מבזקים", "https://www.ynet.co.il/Integration/StoryRss1854.xml", "he"),
     ("וואלה חדשות", "https://rss.walla.co.il/feed/1?type=main", "he"),
+    ("מעריב מבזקים", "https://www.maariv.co.il/Rss/RssFeedsMivzakiChadashot", "he"),
+    ("N12 (מאקו)", "https://rcs.mako.co.il/rss/31750a2610f26110VgnVCM1000005201000aRCRD.xml", "he"),
+    # מזרח תיכון / צבא ארה"ב
+    ("Al-Monitor", "https://www.al-monitor.com/rss", "en"),
+    ("France 24", "https://www.france24.com/en/middle-east/rss", "en"),
+    ("The War Zone", "https://www.twz.com/feed", "en"),
+    ("سكاي نيوز عربية", "https://www.skynewsarabia.com/rss", "ar"),
 ]
+
+# אתרים ישראליים — מהם מותר לפרסם גם ידיעה שלא זוהו בה מקור/יעד (אם יש בה מילה "חזקה")
+ISRAELI_FEEDS = {"ynet מבזקים", "וואלה חדשות", "מעריב מבזקים", "N12 (מאקו)", "Times of Israel"}
+
+# "אתרים" ב-Google News שהם בעצם רשתות חברתיות / וידאו — לא מקור חדשות
+SOCIAL_OUTLETS = {"x", "twitter", "youtube", "facebook", "instagram", "tiktok", "reddit", "linkedin",
+                  "medium", "substack", "telegram", "threads", "quora", "pinterest"}
+_OUTLET_SUFFIX = re.compile(r"\s+[-–|]\s+([^-–|]{2,60})$")
 
 
 def _strip_html(text: str) -> str:
@@ -128,7 +145,7 @@ def parse_rss(xml_text: str, source: str, lang: str) -> List[NewsItem]:
                 node = el.find(atom + tag)
             return (node.text or "") if node is not None else ""
 
-        title = _strip_html(txt("title"))
+        title = clean_title(_strip_html(txt("title")))
         link = txt("link").strip()
         if not link:
             node = el.find(atom + "link")
@@ -138,8 +155,16 @@ def parse_rss(xml_text: str, source: str, lang: str) -> List[NewsItem]:
         published = _parse_date(txt("pubDate") or txt("published") or txt("updated"))
         src_node = el.find("source")
         src = source
-        if src_node is not None and src_node.text:
-            src = f"{source} / {src_node.text.strip()}"
+        outlet = src_node.text.strip() if src_node is not None and src_node.text else ""
+        if source == "Google News":
+            m = _OUTLET_SUFFIX.search(title)
+            if m:  # Google מוסיף " - שם האתר" לכותרת — מסירים כדי שלא ישבש זיהוי (למשל "Outlook India")
+                outlet = outlet or m.group(1).strip()
+                title = title[:m.start()].strip()
+            if outlet.lower() in SOCIAL_OUTLETS:
+                continue
+        if outlet:
+            src = f"{source} / {outlet}"
         if title:
             items.append(NewsItem(title=title, link=link, source=src,
                                   summary=summary[:400], published=published, lang=lang))
