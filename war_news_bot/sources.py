@@ -12,6 +12,7 @@ import html
 import json
 import logging
 import re
+import time
 import urllib.parse
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
@@ -179,9 +180,35 @@ def parse_rss(xml_text: str, source: str, lang: str) -> List[NewsItem]:
     return items
 
 
+# אתר שחסם ("429 Too Many Requests") — לא פונים אליו כמה דקות, כדי שהחסימה לא תתארך.
+# החיפושים ב-Google News מכסים את השעה האחרונה, כך שהפסקה קצרה לא מפספסת ידיעות.
+_HOST_BACKOFF: dict = {}
+_BACKOFF_DEFAULT_S, _BACKOFF_MIN_S, _BACKOFF_MAX_S = 180, 60, 900
+
+
+def _retry_after(value: Optional[str]) -> int:
+    try:
+        sec = int(float(value or ""))
+    except ValueError:
+        try:
+            when = email.utils.parsedate_to_datetime(value)
+            sec = int((when - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError):
+            sec = _BACKOFF_DEFAULT_S
+    return max(_BACKOFF_MIN_S, min(_BACKOFF_MAX_S, sec))
+
+
 def fetch_feed(name: str, url: str, lang: str, session: requests.Session) -> List[NewsItem]:
+    host = urllib.parse.urlsplit(url).netloc
+    if time.time() < _HOST_BACKOFF.get(host, 0):
+        return []
     try:
         r = session.get(url, timeout=_HTTP_TIMEOUT, headers={"User-Agent": _UA})
+        if r.status_code == 429:
+            wait = _retry_after(r.headers.get("Retry-After"))
+            _HOST_BACKOFF[host] = time.time() + wait
+            logger.warning("Feed rate-limited %s (%s) — pausing this site for %d s", name, host, wait)
+            return []
         r.raise_for_status()
         return parse_rss(r.text, name, lang)
     except requests.RequestException as e:
