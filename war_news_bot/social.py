@@ -148,11 +148,11 @@ _LAUNCH_HE = r"(?:שיגור\S*|שוגר\S*|שיגר\S*|ירי|נור\S*|טיל\
 _WEAPON_EN = r"(?:missiles?|rockets?|drones?|uavs?|projectiles?|barrages?|salvos?|ballistic|cruise|interceptors?|mortars?)"
 _FROM = [r"\b" + _LAUNCH_EN + r"\s+(?:\S+\s+){{0,6}}?from (?:the )?(?:{p})",
          # "Iran launches missiles" / "Hezbollah fires rockets" — רק עם נשק ("Ukraine launches operations" זה לא שיגור)
-         r"(?:{p})\S*\s+(?:\S+\s+){{0,1}}?(?:launch\w*|fire[sd]?|firing)\s+(?:\S+\s+){{0,3}}?" + _WEAPON_EN,
+         r"(?:{p})[^\s:]*\s+(?:\S+\s+){{0,1}}?(?:launch\w*|fire[sd]?|firing)\s+(?:\S+\s+){{0,3}}?" + _WEAPON_EN,
          # "drone launched by the Houthis"
          r"(?:launch\w*|fired)\s+by\s+(?:the\s+)?(?:\S+\s+){{0,2}}?(?:{p})",
          # "Houthi drone headed towards Riyadh" / "Iranian missiles hit Haifa"
-         r"(?:{p})\S*\s+(?:ballistic\s+|cruise\s+|kamikaze\s+|suicide\s+|attack\s+)?(?:drones?|missiles?|rockets?|uavs?)\s+"
+         r"(?:{p})[^\s:]*\s+(?:ballistic\s+|cruise\s+|kamikaze\s+|suicide\s+|attack\s+)?(?:drones?|missiles?|rockets?|uavs?)\s+"
          r"(?:\S+\s+){{0,2}}?(?:headed|heading|aimed|launched|fired|targeting|targeted|toward|towards|hit|hits|struck|"
          r"slam\w*|rain\w*|land\w*|fell|falls?|crash\w*|impact\w*)\b",
          _LAUNCH_HE + r"\s+(?:\S+\s+){{0,5}}?מ(?:{p})",
@@ -179,10 +179,10 @@ _STRIKE = [
     r"(?:{a})\w*\s+(?:תקף|תקפה|תקפו|הפציץ|הפציצה|הפציצו|תוקף|תוקפת|תוקפים)\s+(?:\S+\s+){{0,4}}?(?:את |ב|ב־|ב-)?(?:{t})",
     r"(?:תקיפ\w*|הפצצ\w*)\s+(?:\S+\s+){{0,2}}?(?:של |)(?:{a})\w*\s+(?:\S+\s+){{0,3}}?(?:ב|על |ב־|ב-)(?:{t})",
     r"(?:غارة|غارات|قصف|هجوم|ضربة|ضربات)\s+(?:\S+\s+){{0,1}}?(?:{a})\S*\s+(?:\S+\s+){{0,2}}?(?:على|في|ضد) (?:\S+\s+){{0,2}}?(?:{t})",
-    r"(?:{a})\S*\s+(?:\S+\s+){{0,4}}?(?:удар|атак|обстрел|обстріл)\S*\s+(?:\S+\s+){{0,3}}?(?:по|на|в) (?:\S+\s+){{0,1}}?(?:{t})",
+    r"(?:{a})[^\s:]*\s+(?:\S+\s+){{0,4}}?(?:удар|атак|обстрел|обстріл)\S*\s+(?:\S+\s+){{0,3}}?(?:по|на|в) (?:\S+\s+){{0,1}}?(?:{t})",
     # "الحوثيون يتبنون قصف برج في الرياض" / "حزب الله يستهدف موقعا إسرائيليا"
-    r"(?:{a})\S*\s+(?:\S+\s+){{0,2}}?(?:قصف|استهداف|مهاجمة|ضرب|يستهدف|تستهدف|استهدف\S*|يقصف|تقصف|قصفت|هاجم\S*|يهاجم|"
-    r"تهاجم|يضرب|تضرب)\s+(?:\S+\s+){{0,3}}?(?:{t})",
+    r"(?:{a})[^\s:]*\s+(?:\S+\s+){{0,2}}?(?:قصف|استهداف|مهاجمة|ضرب|يستهدف|تستهدف|استهدف\S*|يقصف|تقصف|قصفت|هاجم\S*|يهاجم|"
+    r"تهاجم|يضرب|تضرب)\s+(?:(?!\S*(?:غار|صاروخ|صواريخ|طائر|مسي|قصف))\S+\s+){{0,3}}?(?:{t})",
 ]
 
 # צבא / ארגון שמודיע על תקיפה: "IDF confirms X killed in Gaza airstrike" → ישראל תקפה בעזה
