@@ -161,6 +161,25 @@ _AR_MARCH_DRONE = re.compile("مسي(?:ّ)?ر")
 _MARCH = re.compile(_P + rf"(צעדה|צעדות|צועדים|צועד){_E}")
 
 
+def collapse_repeats(text: str, max_n: int = 12) -> str:
+    """מתרגם חינמי חוזר לפעמים על קטע: "בגביע X, ביום ראשון, בגביע X, ביום ראשון" → פעם אחת."""
+    toks = text.split()
+    out, i, changed = [], 0, False
+    while i < len(toks):
+        for n in range(min(max_n, (len(toks) - i) // 2), 1, -1):
+            seg, j = toks[i:i + n], i + n
+            while toks[j:j + n] == seg:
+                j += n
+            if j > i + n:
+                out.extend(seg)
+                i, changed = j, True
+                break
+        else:
+            out.append(toks[i])
+            i += 1
+    return " ".join(out) if changed else text
+
+
 def fix_hebrew(he: str, source_text: str = "", lang: str = "") -> str:
     """מאחיד מונחים בתרגום לעברית. source_text — הטקסט המקורי (לתיקונים תלויי מקור)."""
     if not he or lang == "he":
@@ -173,4 +192,4 @@ def fix_hebrew(he: str, source_text: str = "", lang: str = "") -> str:
         he = _RAID.sub(lambda m: (m.group(1) or "") + ("תקיפה" if m.group(2) == "ה" else "תקיפות"), he)
     if lang == "ar" and _AR_MARCH_DRONE.search(source_text or "") and _AR_MIL.search(source_text or ""):
         he = _MARCH.sub(lambda m: (m.group(1) or "") + ('כטב"מים' if m.group(2) in ("צעדות", "צועדים") else 'כטב"ם'), he)
-    return re.sub(r"\s{2,}", " ", he).strip()
+    return collapse_repeats(re.sub(r"\s{2,}", " ", he).strip())

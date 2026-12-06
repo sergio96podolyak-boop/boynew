@@ -114,6 +114,12 @@ MILITARY_CONTEXT = re.compile(
 # מילים שמסמנות "רעש" (ספורט, בורסה וכו')
 EXCLUDE = [
     r"stock", r"shares", r"nasdaq", r"football", r"soccer", r"\bnba\b", r"rocket league",
+    # ספורט ("صاروخية" = בעיטה חזקה, "انطلاقة" = פתיחת עונה, "interception" בפוטבול)
+    r"premier league", r"champions league", r"europa league", r"la liga", r"bundesliga", r"\bnfl\b", r"\bmlb\b",
+    r"\bnhl\b", r"\bufc\b", r"touchdowns?", r"quarterback", r"super bowl", r"world cup", r"grand prix",
+    r"formula (?:1|one)", r"wimbledon", r"دوري أبطال", r"كرة القدم", r"كرة السلة", r"كأس العالم", r"كأس الأمم",
+    r"الكونفدرالية", r"الكونفيدرالية", r"فوتبال", r"футбол", r"ліга чемпіонів", r"лига чемпионов",
+    r"ליגת (?:העל|האלופות|הלאומית)", r"מונדיאל", r"(?<![֐-׿])ספורט",
     r"rocket lab", r"spacex", r"starship", r"satellite launch", r"video game", r"movie",
     r"מניות", r"בורסה", r"כדורגל", r"כדורסל",
     r"hunger strike", r"general strike", r"workers? (on )?strike", r"strike action", r"on strike",
@@ -127,6 +133,22 @@ EXCLUDE = [
     r"#ad\b", r"#ads\b", r"реклам", r"скидк", r"промокод", r"إعلان", r"خصم", r"عرض خاص", r"تخفيض", r"تخفیف",
     r"آگهی", r"تبلیغ", r"casino", r"הימור", r"\bbetting\b",
 ]
+# מילים של ספורט שיכולות להופיע גם בחדשות — ידיעה נפסלת רק אם יש שתיים שונות לפחות
+SPORTS = [
+    r"\bmatch(?:es)?\b", r"\bleague\b", r"\bcup\b", r"\bcoach\b", r"\bplayoffs?\b", r"\bfumbles?\b", r"\btournament\b",
+    r"\bchampionship\b", r"\bgoalkeeper\b", r"\bhalf-?time\b", r"\bkick-?off\b", r"\bhat-?trick\b", r"\b\d{1,2}-\d{1,2}\b",
+    r"مباراة", r"مباريات", r"المنتخب الوطني", r"ركلة", r"ركلات", r"الشوط", r"(?<![؀-ۿ])(?:ال)?لاعب",
+    r"المدرب", r"بثلاثية", r"بهدفين", r"الدوري", r"كأس",
+    r"ליגה|ליגת", r"גביע", r"שחקן|שחקני", r"מאמן", r"אליפות", r"כדורגלן",
+    r"\bматч", r"\bлиг[аеиу]\b|\bліг[аиу]\b", r"чемпіонат|чемпионат", r"збірн|сборн", r"тренер",
+]
+_SPORTS = [re.compile(p, re.IGNORECASE) for p in SPORTS]
+
+
+def is_sports(text: str) -> bool:
+    return sum(1 for rx in _SPORTS if rx.search(text)) >= 2
+
+
 _STRONG_FOREIGN = [k for k in KEYWORDS_AR + KEYWORDS_RU_UA + KEYWORDS_FA if not _WEAK_FOREIGN.fullmatch(k)]
 _INC = re.compile("|".join(KEYWORDS_EN + KEYWORDS_HE + _STRONG_FOREIGN), re.IGNORECASE)
 _WEAK = re.compile("|".join(WEAK_EN + WEAK_HE) + "|" + _WEAK_FOREIGN.pattern, re.IGNORECASE)
@@ -146,7 +168,7 @@ def is_relevant(item: NewsItem) -> bool:
     if item.is_alert:
         return True
     text = f"{item.title} {item.summary}"
-    if _EXC.search(text):
+    if _EXC.search(text) or is_sports(text):
         return False
     if _INC.search(text) or is_escalation(text) or is_eyewitness(text):
         return True
@@ -181,7 +203,7 @@ HARD_ESCALATION = re.compile(
     r"נושאת מטוסים|כוננות|פריסת|אולטימטום|מפציצ|מאיימ\w* (?:לתקוף|להטביע|לפגוע|להשמיד)|פינוי (?:שגרירות|אזרחים)|"
     r"استنفار|حاملة طائرات|قاذفات|(?:يهدد|تهدد|توعد)\S* ب(?:ضرب|استهداف|قصف|الرد)|"
     r"ناو هواپیمابر|آماده‌باش", re.IGNORECASE)
-_MIDEAST = {"IL", "IR", "YE", "LB", "GZ", "IQ", "SY", "SA", "JO", "AE", "QA", "EG"}
+_MIDEAST = {"IL", "IR", "YE", "LB", "GZ", "IQ", "SY", "SA", "JO", "AE", "QA", "EG", "BH", "KW"}
 
 
 def rss_skip_reason(item: NewsItem, ev) -> Optional[str]:
@@ -208,6 +230,9 @@ class RouteThrottle:
     # רוסיה/אוקראינה: חשוב, אבל לא כל 10 דקות — הערוץ הוא קודם כל ישראל והמזרח התיכון
     FAR_WINDOWS = {"launch": 3600, "strike": 7200, "tension": 4 * 3600, "witness": 3600}
     FAR = {"RU", "UA", "BY", "PL", "KP", "KR", "JP", "CN", "TW", "IN", "PK", "SD", "TR"}
+    # מזרח תיכון בלי ישראל/ארה"ב/איראן (למשל תימן ← סעודיה): הדיווח הראשון עובר, חזרות — פחות
+    CORE = {"IL", "US", "IR"}
+    MID_WINDOWS = {"launch": 1800, "strike": 3600, "tension": 3600, "witness": 1800}
 
     def __init__(self):
         self.last: Dict[tuple, float] = {}
@@ -220,8 +245,12 @@ class RouteThrottle:
         return kind, a or "", b or ""
 
     def window(self, ev) -> int:
-        far = (ev[1] in self.FAR or ev[2] in self.FAR) and not ({ev[1], ev[2]} & _MIDEAST)
-        return (self.FAR_WINDOWS if far else self.WINDOWS).get(ev[0], 900)
+        pair = {ev[1], ev[2]} - {None, ""}
+        if pair & self.FAR and not pair & _MIDEAST:
+            return self.FAR_WINDOWS.get(ev[0], 3600)
+        if pair and not pair & self.CORE:
+            return self.MID_WINDOWS.get(ev[0], 1800)
+        return self.WINDOWS.get(ev[0], 900)
 
     def allowed(self, ev) -> bool:
         if not ev[0]:

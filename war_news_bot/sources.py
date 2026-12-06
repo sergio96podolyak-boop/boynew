@@ -104,7 +104,11 @@ ISRAELI_FEEDS = {"ynet מבזקים", "וואלה חדשות", "מעריב מב�
 # "אתרים" ב-Google News שהם בעצם רשתות חברתיות / וידאו — לא מקור חדשות
 SOCIAL_OUTLETS = {"x", "twitter", "youtube", "facebook", "instagram", "tiktok", "reddit", "linkedin",
                   "medium", "substack", "telegram", "threads", "quora", "pinterest"}
-_OUTLET_SUFFIX = re.compile(r"\s+[-–|]\s+([^-–|]{2,60})$")
+# " - שם האתר" בסוף כותרת של Google (השם יכול להכיל מקף: "RBC-Ukraine")
+_OUTLET_SUFFIX = re.compile(r"\s+[-–|]\s+((?:(?!\s[-–|]\s).){2,60})$")
+# מדורי ספורט ואתרי ספורט — "صاروخية" / "انطلاقة" / "interception" שם הם לא מלחמה
+_SPORTS_LINK = re.compile(r"/(?:sports?|football|soccer|nfl|nba|tennis|cricket|motorsport)(?:/|-|$)", re.IGNORECASE)
+_SPORTS_OUTLET = re.compile(r"(?<![a-z])sport|espn|kooora|goal\.com|ספורט|الرياضي|كووورة|спорт", re.IGNORECASE)
 
 
 def _strip_html(text: str) -> str:
@@ -163,6 +167,10 @@ def parse_rss(xml_text: str, source: str, lang: str) -> List[NewsItem]:
                 title = title[:m.start()].strip()
             if outlet.lower() in SOCIAL_OUTLETS:
                 continue
+            # התקציר של Google הוא רק הכותרת + שם האתר ("... Gaza airstrike All Israel News" → "עזה תקפה את ישראל")
+            summary = ""
+        if _SPORTS_LINK.search(link) or (outlet and _SPORTS_OUTLET.search(outlet)):
+            continue
         if outlet:
             src = f"{source} / {outlet}"
         if title:

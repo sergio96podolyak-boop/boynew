@@ -85,9 +85,11 @@ PLACES = {
                                    r"ahvaz", r"mashhad", r"\bqom\b", r"karaj", r"jask", r"chabahar",
                                    r"איספהאן", r"אספהאן", r"שיראז", r"תבריז", r"נתנז", r"פורדו", r"בושהר", r"כרמאנשאה", r"מש[הה]ד",
                                    r"اصفهان", r"أصفهان", r"شيراز", r"تبريز", r"نطنز", r"فوردو", r"بوشهر", r"مشهد", r"شیراز"]),
-    "YE": ("🇾🇪", "תימן", "Yemen", [r"yemen", r"houthi", r"sanaa", r"hodeidah", r"hudaydah", r"\baden\b", r"marib",
-                                    r"תימן", r"חות'?י", r"צנעא", r"חודיידה", r"עדן",
-                                    r"اليمن", r"الحوثي", r"صنعاء", r"الحديدة", r"عدن", r"مأرب", r"Йемен"]),
+    "YE": ("🇾🇪", "תימן", "Yemen", [r"yemen", r"houthi", r"ansar allah", r"sanaa", r"hodeidah", r"hudaydah", r"\baden\b", r"marib",
+                                    r"\btaiz\b", r"saada", r"bab el-?mandeb", r"bab al-?mandab",
+                                    r"תימן", r"חות'?י", r"צנעא", r"חודיידה", r"עדן", r"באב אל-?מנדב",
+                                    r"اليمن", r"الحوثي", r"حوثي", r"أنصار الله", r"صنعاء", r"الحديدة", r"عدن", r"مأرب", r"تعز", r"صعدة",
+                                    r"باب المندب", r"Йемен"]),
     "LB": ("🇱🇧", "לבנון", "Lebanon", [r"lebanon", r"hezbollah", r"beirut", r"\btyre\b", r"sidon", r"nabatieh", r"dahiy?eh",
                                        r"bekaa", r"bint jbeil", r"לבנון", r"חיזבאללה", r"ביירות", r"צידון", r"נבטייה",
                                        r"הדאחייה", r"בקעת הלבנון", r"לבנון", r"لبنان", r"حزب الله", r"بيروت", r"صيدا", r"النبطية",
@@ -100,10 +102,17 @@ PLACES = {
                                      r"לטקיה", r"سوريا", r"سورية", r"دمشق", r"حلب", r"حمص", r"اللاذقية", r"Сири"]),
     "JO": ("🇯🇴", "ירדן", "Jordan", [r"jordan", r"amman", r"ירדן", r"עמאן", r"الأردن", r"عمان"]),
     "EG": ("🇪🇬", "מצרים", "Egypt", [r"egypt", r"cairo", r"מצרים", r"קהיר", r"مصر", r"القاهرة"]),
-    "SA": ("🇸🇦", "סעודיה", "Saudi Arabia", [r"saudi", r"riyadh", r"סעודיה", r"ריאד", r"السعودية", r"الرياض"]),
-    "AE": ("🇦🇪", "איחוד האמירויות", "UAE", [r"\buae\b", r"emirates", r"abu dhabi", r"dubai", r"אמירויות",
-                                            r"דובאי", r"الإمارات", r"دبي", r"أبوظبي"]),
-    "QA": ("🇶🇦", "קטאר", "Qatar", [r"qatar", r"doha", r"קטאר", r"דוחה", r"قطر", r"الدوحة"]),
+    # "الرياض" בלי "الرياضة/الرياضي" (ספורט)
+    "SA": ("🇸🇦", "סעודיה", "Saudi Arabia", [r"saudi", r"riyadh", r"jeddah", r"jiddah", r"dammam", r"\babha\b", r"jizan",
+                                             r"jazan", r"najran", r"khamis mushait", r"aramco", r"ras tanura", r"abqaiq",
+                                             r"yanbu", r"סעודי", r"ריאד", r"ג'דה", r"ארמקו", r"السعودي", r"سعودي", r"الرياض(?![ةيا])",
+                                             r"الدمام", r"أبها", r"جازان", r"جيزان", r"نجران", r"خميس مشيط", r"أرامكو",
+                                             r"رأس تنورة", r"بقيق", r"ينبع", r"عربستان"]),
+    "AE": ("🇦🇪", "איחוד האמירויות", "UAE", [r"\buae\b", r"emirates", r"abu dhabi", r"dubai", r"fujairah", r"אמירויות",
+                                            r"דובאי", r"אבו דאבי", r"الإمارات", r"دبي", r"أبو ?ظبي", r"الفجيرة"]),
+    "QA": ("🇶🇦", "קטאר", "Qatar", [r"qatar", r"doha", r"al[- ]udeid", r"קטאר", r"דוחה", r"قطر", r"الدوحة"]),
+    "BH": ("🇧🇭", "בחריין", "Bahrain", [r"bahrain", r"manama", r"בחריין", r"البحرين", r"المنامة", r"بحرین"]),
+    "KW": ("🇰🇼", "כווית", "Kuwait", [r"kuwait", r"כווית", r"الكويت", r"کویت"]),
     "TR": ("🇹🇷", "טורקיה", "Turkey", [r"turkey", r"t[üu]rkiye", r"turkish", r"טורקיה", r"تركيا", r"Турци"]),
     "US": ("🇺🇸", "ארה\"ב", "USA", [r"\bu\.?s\.?(?= (?:strikes?|struck|forces|military|navy|army|air|attack|bomb|warplanes|jets|missile|launch))",
                                     r"united states", r"american", r"pentagon", r"ארה\"?ב", r"אמריק",
@@ -136,16 +145,30 @@ _PAT = {code: "|".join(v[3]) for code, v in PLACES.items()}
 # שיגור: "מ־X" / "לעבר Y". {p} = ביטויי המקום.
 _LAUNCH_EN = r"(?:launch\w*|fire[sd]?|firing|missiles?|rockets?|drones?|uavs?|projectiles?|barrages?|salvos?)"
 _LAUNCH_HE = r"(?:שיגור\S*|שוגר\S*|שיגר\S*|ירי|נור\S*|טיל\S*|רקט\S*|כטב\"?ם\S*|כטב\"?מים|רחפנ\S*|מל\"?ט\S*|מזל\"?ט\S*)"
-_FROM = [r"\b" + _LAUNCH_EN + r"\s+(?:\S+\s+){{0,6}}?from (?:the )?(?:{p})", r"(?:{p})\w*\s+(?:launch|fire)",
+_WEAPON_EN = r"(?:missiles?|rockets?|drones?|uavs?|projectiles?|barrages?|salvos?|ballistic|cruise|interceptors?|mortars?)"
+_FROM = [r"\b" + _LAUNCH_EN + r"\s+(?:\S+\s+){{0,6}}?from (?:the )?(?:{p})",
+         # "Iran launches missiles" / "Hezbollah fires rockets" — רק עם נשק ("Ukraine launches operations" זה לא שיגור)
+         r"(?:{p})\S*\s+(?:\S+\s+){{0,1}}?(?:launch\w*|fire[sd]?|firing)\s+(?:\S+\s+){{0,3}}?" + _WEAPON_EN,
+         # "drone launched by the Houthis"
+         r"(?:launch\w*|fired)\s+by\s+(?:the\s+)?(?:\S+\s+){{0,2}}?(?:{p})",
+         # "Houthi drone headed towards Riyadh" / "Iranian missiles hit Haifa"
+         r"(?:{p})\S*\s+(?:ballistic\s+|cruise\s+|kamikaze\s+|suicide\s+|attack\s+)?(?:drones?|missiles?|rockets?|uavs?)\s+"
+         r"(?:\S+\s+){{0,2}}?(?:headed|heading|aimed|launched|fired|targeting|targeted|toward|towards|hit|hits|struck|"
+         r"slam\w*|rain\w*|land\w*|fell|falls?|crash\w*|impact\w*)\b",
          _LAUNCH_HE + r"\s+(?:\S+\s+){{0,5}}?מ(?:{p})",
          r"(?:إطلاق|اطلاق|انطلاق|أطلق\S*|اطلق\S*|صواريخ|صاروخ|مسيرات?|مسيّرات?|رشقة|قذائف)\s+(?:\S+\s+){{0,4}}?من (?:{p})",
          r"انطلاق[^.\n]{{0,25}}(?:{p})",
+         # "أطلقها الحوثيون" (שיגרו החות'ים) — לא "أطلق سراح" (שחרר)
+         r"(?:أطلق|اطلق)\S*\s+(?:\S+\s+){{0,1}}?(?:{p})(?!\S*\s+سراح)",
+         # "مسيرة حوثية" / "صواريخ إيرانية" / "هجمات حوثية"
+         r"(?:صاروخ|صواريخ|مسي[ّ]?رة|مسي[ّ]?رات|طائرة بدون طيار|طائرات بدون طيار|هجمات|هجوم|رشقة|قذائف)\S*\s+(?:{p})",
          r"(?:ракет\S*|дрон\S*|БпЛА|шахед\S*|балісти\S*|баллисти\S*|запуск\S*|пуск\S*|летить|летит|курсом)\s+(?:\S+\s+){{0,5}}?(?:из|з|со) (?:{p})",
          r"(?:{p})\S*\s+(?:\S+\s+){{0,3}}?(?:שיגר|שיגרה|שיגרו|ירה|ירתה|ירו)\b", r"שוגר\S*\s+(?:\S+\s+){{0,3}}?מ(?:{p})",
          r"(?:موشک|پهپاد|شلیک|پرتاب)\S*\s+(?:\S+\s+){{0,5}}?از (?:{p})", r"(?:{p})\S*\s+(?:\S+\s+){{0,6}}?شلیک"]
-_TO = [r"\b(?:toward|towards|at|on|into|over|against) (?:the )?(?:{p})",
-       r"(?:לעבר|לכיוון|אל|על)\s?(?:{p})",
-       r"(?:نحو|باتجاه|على|إلى|الى|في) (?:{p})",
+_TO = [r"\b(?:toward|towards|at|on|into|over|against|targeting|targeted|aimed at|"
+       r"head(?:ed|ing) (?:for|to|toward|towards)) (?:the )?(?:{p})",
+       r"(?:לעבר|לכיוון|אל|על)\s?(?:אזור |העיר |שטח )?(?:{p})",
+       r"(?:نحو|باتجاه|على|إلى|الى|في) (?:منطقة |مدينة |محافظة |العاصمة |أجواء |سماء |مطار |قاعدة )?(?:{p})",
        r"(?:по|на|в|над) (?:{p})", r"(?:به سمت|به سوی|علیه) (?:{p})"]
 
 # תקיפה: "X תקף את Y" / "Israeli strikes on Lebanon" / "غارات إسرائيلية على لبنان"
@@ -157,21 +180,51 @@ _STRIKE = [
     r"(?:תקיפ\w*|הפצצ\w*)\s+(?:\S+\s+){{0,2}}?(?:של |)(?:{a})\w*\s+(?:\S+\s+){{0,3}}?(?:ב|על |ב־|ב-)(?:{t})",
     r"(?:غارة|غارات|قصف|هجوم|ضربة|ضربات)\s+(?:\S+\s+){{0,1}}?(?:{a})\S*\s+(?:\S+\s+){{0,2}}?(?:على|في|ضد) (?:\S+\s+){{0,2}}?(?:{t})",
     r"(?:{a})\S*\s+(?:\S+\s+){{0,4}}?(?:удар|атак|обстрел|обстріл)\S*\s+(?:\S+\s+){{0,3}}?(?:по|на|в) (?:\S+\s+){{0,1}}?(?:{t})",
+    # "الحوثيون يتبنون قصف برج في الرياض" / "حزب الله يستهدف موقعا إسرائيليا"
+    r"(?:{a})\S*\s+(?:\S+\s+){{0,2}}?(?:قصف|استهداف|مهاجمة|ضرب|يستهدف|تستهدف|استهدف\S*|يقصف|تقصف|قصفت|هاجم\S*|يهاجم|"
+    r"تهاجم|يضرب|تضرب)\s+(?:\S+\s+){{0,3}}?(?:{t})",
+]
+
+# צבא / ארגון שמודיע על תקיפה: "IDF confirms X killed in Gaza airstrike" → ישראל תקפה בעזה
+# (רק גופים חמושים — "Gaza health ministry says 20 killed in Israeli strikes" לא יתפרש הפוך)
+_ARMY = {
+    "IL": r"\bidf\b|israeli (?:army|military|air force|forces|navy)|israel defen[cs]e forces|צה\"?ל|חיל האוויר|"
+          r"הצבא הישראלי|الجيش الإسرائيلي|جيش الاحتلال",
+    "US": r"centcom|u\.?s\.? (?:military|forces|army|navy|central command)|pentagon|הפנטגון|פיקוד המרכז|"
+          r"القيادة المركزية|البنتاغون",
+    "RU": r"russian (?:military|army|defen[cs]e ministry|forces)|минобороны|міноборони рф|الدفاع الروسية",
+    "UA": r"ukrainian (?:military|army|forces|air force|navy)|\bзсу\b|сили оборони|генштаб",
+    "IR": r"\birgc\b|revolutionary guards?|משמרות המהפכה|الحرس الثوري|سپاه",
+    "YE": r"houthis?|ansar allah|החות'?ים|الحوثيون|أنصار الله|القوات المسلحة اليمنية",
+    "LB": r"hezbollah|חיזבאללה|حزب الله",
+    "SA": r"saudi-led coalition|saudi air defen[cs]es?|הקואליציה בהובלת סעודיה|التحالف العربي|تحالف دعم الشرعية|"
+          r"التحالف بقيادة السعودية",
+}
+_CLAIM = [
+    r"(?:{army})\S*\s+(?:\S+\s+){{0,1}}?(?:confirms?|confirmed|says?|said|announces?|announced|claims?|claimed|reports?|reported)"
+    r"\s+(?:it\s+)?(?:\S+\s+){{0,10}}?(?:killed|eliminated|struck|hit|targeted|destroyed|attacked|bombed)\s+(?:\S+\s+){{0,3}}?"
+    r"(?:in |on |at |near )?(?:the )?(?:{t})(?!(?:i|n|an|ian|ese|ish)\b)",
+    r"(?:{army})\S*:?\s+(?:\S+\s+){{0,1}}?(?:מאשר|אישר|מודיע|הודיע|מסר|טוען|טען|מדווח|דיווח)\S*:?\s+(?:\S+\s+){{0,10}}?"
+    r"(?:חוסל|חוסלו|נהרג|נהרגו|הותקף|הותקפו|הותקפה|תקף|תקפו|תקפנו|חיסל|חיסלנו|הושמד|הושמדו)\S*\s+(?:\S+\s+){{0,3}}?"
+    r"(?:ב|על |ב־|ב-)?(?:{t})",
 ]
 
 
-def _match(text: str, templates: List[str]) -> Optional[str]:
-    best: Tuple[int, Optional[str]] = (10 ** 9, None)
+def _match(text: str, templates: List[str], exclude: Optional[str] = None) -> Optional[str]:
+    """המקום שההתאמה שלו מתחילה הכי מוקדם (בשוויון — הקצרה: "انطلاق صواريخ من لبنان نحو إسرائيل" → לבנון)."""
+    best: Tuple[int, int, Optional[str]] = (10 ** 9, 10 ** 9, None)
     for code, p in _PAT.items():
+        if code == exclude:
+            continue
         for t in templates:
             m = re.search(t.format(p=p), text, re.IGNORECASE)
-            if m and m.start() < best[0]:
-                best = (m.start(), code)
-    return best[1]
+            if m and (m.start(), m.end()) < best[:2]:
+                best = (m.start(), m.end(), code)
+    return best[2]
 
 
 def _match_strike(text: str) -> Tuple[Optional[str], Optional[str]]:
-    best: Tuple[int, Optional[str], Optional[str]] = (10 ** 9, None, None)
+    best: Tuple[int, int, Optional[str], Optional[str]] = (10 ** 9, 10 ** 9, None, None)
     for a, pa in _PAT.items():
         if not re.search(pa, text, re.IGNORECASE):
             continue
@@ -180,9 +233,14 @@ def _match_strike(text: str) -> Tuple[Optional[str], Optional[str]]:
                 continue
             for tpl in _STRIKE:
                 m = re.search(tpl.format(a=pa, t=pt), text, re.IGNORECASE)
-                if m and m.start() < best[0]:
-                    best = (m.start(), a, t)
-    return best[1], best[2]
+                if m and (m.start(), m.end()) < best[:2]:
+                    best = (m.start(), m.end(), a, t)
+            if a in _ARMY:
+                for tpl in _CLAIM:
+                    m = re.search(tpl.format(army=_ARMY[a], t=pt), text, re.IGNORECASE)
+                    if m and (m.start(), m.end()) < best[:2]:
+                        best = (m.start(), m.end(), a, t)
+    return best[2], best[3]
 
 
 # הסלמה / מתיחות (איומים, נקמה, תזוזות כוחות) — בין ארה"ב, איראן וישראל (ומעורבים נוספים)
@@ -254,20 +312,28 @@ def is_escalation(text: str) -> bool:
     return bool(ESCALATION.search(text)) and len(_parties(text)) >= 2
 
 
+# "أطلق سراح" = שחרר, "وقف إطلاق النار" = הפסקת אש — לא שיגור
+_NOT_LAUNCH = re.compile(r"(?:أطلق|اطلق|إطلاق|اطلاق)\S*\s+(?:\S+\s+){0,2}?سراح|وقف (?:إطلاق|اطلاق) النار")
+_WEAPON_ANY = re.compile(
+    r"missile|rocket|drone|\buav|ballistic|טיל|רקט|כטב\"?ם|כטב\"?מ|רחפן|صاروخ|صواريخ|مسي[ّ]?رة|مسي[ّ]?رات|"
+    r"بدون طيار|موشک|پهپاد|ракет|дрон|шахед|бпла", re.IGNORECASE)
+
+
 def detect_event(text: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """
     מחזיר (סוג, מקור/תוקף, יעד): סוג = "launch" (שיגור) / "strike" (תקיפה) /
     "tension" (הסלמה בין ארה"ב/איראן/ישראל) / None.
     מבוסס על הטקסט בלבד — "לפי הדיווח".
     """
+    text = _NOT_LAUNCH.sub(" ", text)
     attacker, victim = _match_strike(text)
     origin = _match(text, _FROM)
     if attacker and (not origin or origin == attacker):
+        if attacker in MIDEAST_LAUNCHERS and _WEAPON_ANY.search(text):
+            return "launch", attacker, victim  # "Iranian missiles hit Haifa" — שיגור (עם מפה), לא "תקיפה"
         return "strike", attacker, victim
     if origin:
-        target = _match(text, _TO)
-        if target == origin:
-            target = None
+        target = _match(text, _TO, exclude=origin)  # "أطلقها الحوثيون في اليمن باتجاه الرياض" → היעד: סעודיה
         if not target and origin in MIDEAST_LAUNCHERS and re.search(_PAT["IL"], text, re.IGNORECASE):
             # שיגור מאיראן/תימן/לבנון/עזה/עיראק/סוריה בלי יעד מפורש — אם ישראל מוזכרת, היא כנראה היעד
             target = "IL"
